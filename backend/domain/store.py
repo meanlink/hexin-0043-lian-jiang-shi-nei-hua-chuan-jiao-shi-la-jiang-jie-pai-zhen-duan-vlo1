@@ -32,7 +32,19 @@ def detail(conn, segment_id):
                             FROM decoded_ticks d WHERE d.segment_id=s.id),'[]'::jsonb) AS phase_path,
                   COALESCE((SELECT jsonb_agg(to_jsonb(w)-'segment_id' ORDER BY w.start_tick)
                             FROM stroke_windows w WHERE w.segment_id=s.id),'[]'::jsonb) AS strokes,
-                  (SELECT to_jsonb(c)-'segment_id' FROM drill_cards c WHERE c.segment_id=s.id) AS drill_card
+                  (SELECT to_jsonb(c)-'segment_id' FROM drill_cards c WHERE c.segment_id=s.id) AS drill_card,
+                  (SELECT jsonb_build_object(
+                              'run_id', r.id, 'run_no', r.run_no, 'piece_count', r.piece_count,
+                              'piece_index', s.piece_index, 'state', r.state,
+                              'block_reason', r.block_reason)
+                   FROM session_runs r WHERE r.id=s.run_id) AS session_run,
+                  COALESCE((SELECT jsonb_agg(to_jsonb(w)-'run_id' ORDER BY w.stroke_index)
+                            FROM run_stroke_windows w WHERE w.run_id=s.run_id),'[]'::jsonb) AS run_strokes,
+                  COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                                        'segment_id', p.id, 'piece_index', p.piece_index,
+                                        'reference', p.reference, 'state', p.state)
+                                    ORDER BY p.piece_index)
+                            FROM rowing_segments p WHERE p.run_id=s.run_id),'[]'::jsonb) AS run_pieces
            FROM rowing_segments s WHERE s.id=%s""", (segment_id,),
     ).fetchone()
     if row is None:
